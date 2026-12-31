@@ -126,7 +126,9 @@ level = "info" # debug, info, warn, error
 
 # [display]
 # mode = "full"             # Display mode: "full" (default), "compact", or "quiet"
-# card_mode = "legacy"      # Card rendering: "legacy" (default) or "rich" (Feishu Card 2.0)
+# card_mode = "legacy"      # Card rendering: "legacy" (default), "rich" (Feishu Card 2.0) or "final"
+#                           # final: one rich card per turn, sent when it ends, with the conclusion only
+#                           #        每轮只在结束时发一张卡片，只含结论；新消息会触发飞书推送
 #                           # full: show thinking + tool messages as separate messages
 #                           #       显示思考和工具消息，每条单独发送
 #                           # compact: hide thinking/tool, each text segment sent separately

@@ -194,6 +194,8 @@ type MsgKey string
 const (
 	MsgStarting                  MsgKey = "starting"
 	MsgThinking                  MsgKey = "thinking"
+	MsgFinalCardDone             MsgKey = "final_card_done"
+	MsgFinalCardNeedsYou         MsgKey = "final_card_needs_you"
 	MsgTool                      MsgKey = "tool"
 	MsgToolResult                MsgKey = "tool_result"
 	MsgToolResultFmtStatus       MsgKey = "tool_result_fmt_status"
@@ -718,6 +720,20 @@ var messages = map[MsgKey]map[Language]string{
 		LangTraditionalChinese: "⏳ 處理中...",
 		LangJapanese:           "⏳ 処理中...",
 		LangSpanish:            "⏳ Procesando...",
+	},
+	MsgFinalCardDone: {
+		LangEnglish:            "✅ Done",
+		LangChinese:            "✅ 已完成",
+		LangTraditionalChinese: "✅ 已完成",
+		LangJapanese:           "✅ 完了",
+		LangSpanish:            "✅ Completado",
+	},
+	MsgFinalCardNeedsYou: {
+		LangEnglish:            "🙋 Needs your decision",
+		LangChinese:            "🙋 需要你确认",
+		LangTraditionalChinese: "🙋 需要你確認",
+		LangJapanese:           "🙋 確認が必要です",
+		LangSpanish:            "🙋 Necesita tu decisión",
 	},
 	MsgThinking: {
 		LangEnglish: "💭 %s",

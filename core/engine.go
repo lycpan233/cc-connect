@@ -331,7 +331,7 @@ var RestartCh = make(chan RestartRequest, 1)
 // A value of -1 means "use default", 0 means "no truncation".
 type DisplayCfg struct {
 	Mode             string // "full" (default), "compact", or "quiet" — thinking/tool visibility
-	CardMode         string // "legacy" (default) or "rich" (Card 2.0 Feishu)
+	CardMode         string // "legacy" (default), "rich" (Card 2.0 Feishu) or "final" (one rich card per turn, sent when it ends)
 	ThinkingMessages bool
 	ThinkingMaxLen   int // max runes for thinking preview; 0 = no truncation
 	ToolMaxLen       int // max runes for tool use preview; 0 = no truncation
@@ -5895,6 +5895,10 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 	var partialText string
 	var richSegmentStart int
 	richCardText := func() string { return partialText[richSegmentStart:] }
+	// card_mode = "final" bookkeeping, as offsets into partialText: where the
+	// text after the latest tool call starts, where the text leading up to that
+	// call starts, and how much was already sent ahead of a permission prompt.
+	var finalTextStart, finalNoteStart, finalNoteSent int
 	triggerAutoCompress := false
 	pendingSend := sendDone
 
@@ -6119,9 +6123,12 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 		richCardSupporter, hasRichCard := p.(RichCardSupporter)
 		// Card 2.0 rich-card path is opt-in via [display] mode = "rich".
 		// Default "legacy" keeps upstream behavior for all platforms.
-		if e.display.CardMode != "rich" {
+		if e.display.CardMode != "rich" && e.display.CardMode != "final" {
 			hasRichCard = false
 		}
+		// "final" sends one card when the turn ends instead of updating a card
+		// in place: a new message notifies the user, an edited one does not.
+		finalCardOnly := hasRichCard && e.display.CardMode == "final"
 		richMarkdownResolver, hasRichMarkdownResolver := p.(RichCardMarkdownResolver)
 		resolveRichCardMarkdown := func(markdown string, final bool) string {
 			if !hasRichMarkdownResolver || markdown == "" {
@@ -6145,6 +6152,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			segmentStart = 0
 			silentHold = false
 			partialText = ""
+			finalTextStart, finalNoteStart, finalNoteSent = 0, 0, 0
 			cardAnswerText.Reset()
 			lastRichCardUpdate = time.Time{}
 			lastRichCardLen = 0
@@ -6155,7 +6163,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			}
 			if hasRichCard {
 				// When thinking messages are suppressed, skip card creation.
-				if !e.display.ThinkingMessages {
+				if !e.display.ThinkingMessages || finalCardOnly {
 					break
 				}
 				if thinking := strings.TrimSpace(truncateIf(event.Content, e.display.ThinkingMaxLen)); thinking != "" {
@@ -6246,8 +6254,11 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 		case EventToolUse:
 			toolCount++
 			if hasRichCard {
+				if len(partialText) > finalTextStart {
+					finalNoteStart, finalTextStart = finalTextStart, len(partialText)
+				}
 				// When tool messages are suppressed, skip card updates on tool events.
-				if !e.display.ToolMessages {
+				if !e.display.ToolMessages || finalCardOnly {
 					break
 				}
 				toolSteps = appendToolStep(toolSteps, event.ToolName, truncateIf(formatToolInput(event.ToolName, event.ToolInput), e.display.ToolMaxLen))
@@ -6385,7 +6396,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			}
 
 		case EventToolResult:
-			if e.display.ToolMessages {
+			if e.display.ToolMessages && !finalCardOnly {
 				result := strings.TrimSpace(event.ToolResult)
 				if result == "" {
 					result = strings.TrimSpace(event.Content)
@@ -6465,7 +6476,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 				if !handledByStreamCard {
 					if len(textParts) == 0 {
 						if hasRichCard {
-							if cardMessageID == nil && !silentHold {
+							if cardMessageID == nil && !silentHold && !finalCardOnly {
 								card := buildResolvedRichCard(CardStatusWorking, "", toolSteps, richCardText(), true, e.composeRichStatusFooter(true, turnStart, e.agent, state.agentSession, state.workspaceDir))
 								if starter, ok := p.(PreviewStarter); ok {
 									handle, err := starter.SendPreviewStart(e.ctx, replyCtx, card)
@@ -6483,7 +6494,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 					textParts = append(textParts, content)
 					partialText += content
 					if hasRichCard {
-						if !silentHold {
+						if !silentHold && !finalCardOnly {
 							// Lazy creation: if we held during the first text events and
 							// only released this chunk, the initial-create branch above
 							// won't fire (textParts is non-empty by now). Build the card
@@ -6610,6 +6621,18 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			// Finish the current card before waiting, then let the continuation
 			// open a new card while retaining partialText for turn history.
 			if hasRichCard {
+				if finalCardOnly {
+					// The prompt alone may not explain itself, so deliver what the
+					// agent wrote right before asking.
+					start := max(finalNoteStart, finalNoteSent)
+					if note := strings.TrimSpace(partialText[start:]); note != "" {
+						card := buildResolvedRichCard(CardStatusWorking, e.i18n.T(MsgFinalCardNeedsYou), nil, note, false, "")
+						if err := p.Send(e.ctx, replyCtx, card); err != nil {
+							slog.Error("final card: failed to send note before permission", "platform", p.Name(), "error", err)
+						}
+						finalNoteSent = len(partialText)
+					}
+				}
 				if cardMessageID != nil {
 					card := buildResolvedRichCard(CardStatusDone, "", toolSteps, richCardText(), false, e.composeRichStatusFooter(false, turnStart, e.agent, state.agentSession, state.workspaceDir))
 					if updater, ok := p.(MessageUpdater); ok {
@@ -7063,6 +7086,15 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 				if richSegmentStart > 0 {
 					cardResponse = strings.TrimPrefix(cardResponse, partialText[:richSegmentStart])
 				}
+				cardTitle := ""
+				if finalCardOnly {
+					cardTitle = e.i18n.T(MsgFinalCardDone)
+					// Drop the running commentary between tool calls. Keep it when
+					// nothing follows the last call: it is all there is to show.
+					if tail, ok := strings.CutPrefix(fullResponse, partialText[:finalTextStart]); ok && strings.TrimSpace(tail) != "" {
+						cardResponse = strings.TrimSpace(tail)
+					}
+				}
 				parts := []string{cardResponse}
 				if splitter, ok := p.(MarkdownTableSplitter); ok {
 					parts = splitter.SplitMarkdownByTables(cardResponse)
@@ -7072,7 +7104,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 					richStatusFooter = formatElapsed(time.Since(turnStart), false, e.i18n.currentLang()) + "\n" + legacyStatusFooter
 				}
 				finalBody := resolveRichCardMarkdown(parts[0], true)
-				finalCard := richCardSupporter.BuildRichCard(CardStatusDone, "", toolSteps, finalBody, false, richStatusFooter)
+				finalCard := richCardSupporter.BuildRichCard(CardStatusDone, cardTitle, toolSteps, finalBody, false, richStatusFooter)
 				if cardMessageID != nil {
 					// Forced final flush via cardkit-v1 streaming text update before
 					// flipping status to Done via full-card Patch. The throttle in the
@@ -7102,7 +7134,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 				}
 				for _, overflow := range parts[1:] {
 					overflowBody := resolveRichCardMarkdown(overflow, true)
-					overflowCard := richCardSupporter.BuildRichCard(CardStatusDone, "", nil, overflowBody, false, richStatusFooter)
+					overflowCard := richCardSupporter.BuildRichCard(CardStatusDone, cardTitle, nil, overflowBody, false, richStatusFooter)
 					if err := p.Send(e.ctx, replyCtx, overflowCard); err != nil {
 						slog.Error("failed to send overflow rich card", "error", err)
 						return
@@ -7277,6 +7309,7 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 				toolSteps = nil
 				partialText = ""
 				richSegmentStart = 0
+				finalTextStart, finalNoteStart, finalNoteSent = 0, 0, 0
 				lastRichCardUpdate = time.Time{}
 				lastRichCardLen = 0
 				queuedRenderer := func(content string) string {

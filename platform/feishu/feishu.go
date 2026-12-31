@@ -8086,6 +8086,7 @@ func buildRichPanel(title string, elements []map[string]any) map[string]any {
 const maxRichCardJSONBytes = 28000
 
 type richCardOptions struct {
+	title           string // header title; empty uses the built-in status wording
 	streamingConfig map[string]any
 }
 
@@ -8207,6 +8208,10 @@ func buildRichCardJSONBytes(status core.CardStatus, steps []core.ToolStep, markd
 		headerTitle = pickThinkingVerb()
 	}
 
+	if len(options) > 0 && options[0].title != "" {
+		headerTitle = options[0].title
+	}
+
 	card := map[string]any{
 		"schema": "2.0",
 		"config": map[string]any{
@@ -8312,7 +8317,7 @@ func splitMarkdownByTables(md string, maxTables int) []string {
 // statusFooter (multi-line, '\n'-separated) and passes it through; the renderer
 // splits it back into one dim notation block per line.
 func (p *Platform) BuildRichCard(status core.CardStatus, title string, steps []core.ToolStep, markdown string, streaming bool, statusFooter string) string {
-	return buildRichCard(status, title, steps, markdown, streaming, statusFooter, richCardOptions{streamingConfig: p.streamingConfig})
+	return buildRichCard(status, title, steps, markdown, streaming, statusFooter, richCardOptions{title: title, streamingConfig: p.streamingConfig})
 }
 
 // SplitMarkdownByTables implements core.MarkdownTableSplitter.
