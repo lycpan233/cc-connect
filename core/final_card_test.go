@@ -106,3 +106,43 @@ func TestFinalCardMode_ExplainsPermissionPromptOnce(t *testing.T) {
 		t.Fatalf("missing final card: %q", all)
 	}
 }
+
+type questionCardPlatform struct {
+	finalCardPlatform
+	cards []QuestionCard
+}
+
+func (p *questionCardPlatform) SendQuestionCard(_ context.Context, _ any, card QuestionCard) error {
+	p.cards = append(p.cards, card)
+	return nil
+}
+
+func TestSendQuestionCard_OnlyInFinalMode(t *testing.T) {
+	questions := []UserQuestion{
+		{Header: "发货方式", Question: "怎么发货？", Options: []UserQuestionOption{{Label: "快递"}, {Label: "自提"}}},
+		{Question: "发给谁？", MultiSelect: true},
+	}
+	for _, mode := range []string{"final", "rich"} {
+		p := &questionCardPlatform{}
+		p.n = "feishu"
+		e := NewEngine("test", &stubAgent{}, []Platform{p}, "", LangChinese)
+		e.SetDisplayConfig(DisplayCfg{CardMode: mode})
+		e.sendAskQuestionPrompt(p, "ctx", questions, 0)
+		e.sendAskQuestionPrompt(p, "ctx", questions, 1)
+		if mode == "rich" {
+			if len(p.cards) != 0 || len(p.getSent()) != 2 {
+				t.Fatalf("rich mode must keep the regular prompt: cards=%d sent=%q", len(p.cards), p.getSent())
+			}
+			continue
+		}
+		if len(p.cards) != 2 || len(p.getSent()) != 0 {
+			t.Fatalf("want two question cards only: cards=%#v sent=%q", p.cards, p.getSent())
+		}
+		if p.cards[0].Title != "🙋 发货方式 (1/2)" || p.cards[1].Title != "🙋 需要你确认 (2/2)" || p.cards[1].Index != 1 {
+			t.Fatalf("unexpected titles: %q / %q", p.cards[0].Title, p.cards[1].Title)
+		}
+		if p.cards[0].InputLabel == p.cards[1].InputLabel {
+			t.Fatal("multi-select input is an addition, not an alternative answer")
+		}
+	}
+}

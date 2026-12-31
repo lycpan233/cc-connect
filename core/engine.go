@@ -6620,12 +6620,17 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			// A permission prompt is a visible break in the rich-card stream.
 			// Finish the current card before waiting, then let the continuation
 			// open a new card while retaining partialText for turn history.
+			questionCardSent := false
 			if hasRichCard {
 				if finalCardOnly {
 					// The prompt alone may not explain itself, so deliver what the
 					// agent wrote right before asking.
 					start := max(finalNoteStart, finalNoteSent)
-					if note := strings.TrimSpace(partialText[start:]); note != "" {
+					note := strings.TrimSpace(partialText[start:])
+					if len(event.Questions) > 0 && e.sendQuestionCard(p, replyCtx, event.Questions, 0, note) {
+						questionCardSent = true
+						finalNoteSent = len(partialText)
+					} else if note != "" {
 						card := buildResolvedRichCard(CardStatusWorking, e.i18n.T(MsgFinalCardNeedsYou), nil, note, false, "")
 						if err := p.Send(e.ctx, replyCtx, card); err != nil {
 							slog.Error("final card: failed to send note before permission", "platform", p.Name(), "error", err)
@@ -6669,7 +6674,9 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			state.pending = pending
 			state.mu.Unlock()
 
-			if isAskQuestion {
+			if questionCardSent {
+				// Already delivered together with the note.
+			} else if isAskQuestion {
 				e.sendAskQuestionPrompt(p, replyCtx, event.Questions, 0)
 			} else {
 				permLimit := e.display.ToolMaxLen
@@ -13287,6 +13294,9 @@ func (e *Engine) sendPermissionPrompt(p Platform, replyCtx any, prompt, toolName
 // qIdx is the 0-based index of the question to display.
 func (e *Engine) sendAskQuestionPrompt(p Platform, replyCtx any, questions []UserQuestion, qIdx int, requestID ...string) {
 	if qIdx >= len(questions) {
+		return
+	}
+	if e.sendQuestionCard(p, replyCtx, questions, qIdx, "") {
 		return
 	}
 	q := questions[qIdx]

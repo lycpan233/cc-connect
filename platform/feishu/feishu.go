@@ -152,6 +152,7 @@ type Platform struct {
 	reactionEmoji              string
 	ackEmoji                   string
 	doneEmoji                  string
+	questionForms              sync.Map // submit button name -> questionForm
 	allowFrom                  string
 	allowChat                  string
 	groupOnly                  bool
@@ -1082,6 +1083,22 @@ func (p *Platform) onCardAction(event *callback.CardActionTriggerEvent) (*callba
 		}
 	}
 
+	var form *questionForm
+	submitName := event.Event.Action.Name
+	if actionVal == "" && strings.HasPrefix(submitName, questionSubmitPrefix) {
+		stored, ok := p.questionForms.Load(submitName)
+		if !ok {
+			return &callback.CardActionTriggerResponse{Toast: &callback.Toast{
+				Type: "info", Content: p.localize(core.MsgAskQuestionStale, askqStaleFallback),
+			}}, nil
+		}
+		f := stored.(questionForm)
+		form = &f
+		// The option number only satisfies the callback format shared with
+		// clicks; the submitted content replaces it below.
+		actionVal = fmt.Sprintf("askq:%d:1", f.index)
+	}
+
 	userID := ""
 	if event.Event.Operator != nil {
 		userID = event.Event.Operator.OpenID
@@ -1107,6 +1124,9 @@ func (p *Platform) onCardAction(event *callback.CardActionTriggerEvent) (*callba
 		chatID = userID
 	}
 	sessionKey := p.sessionKeyFromCardAction(chatID, userID, event.Event.Action.Value)
+	if form != nil && form.sessionKey != "" {
+		sessionKey = form.sessionKey
+	}
 
 	// nav: / act: — synchronous card update
 	if strings.HasPrefix(actionVal, "nav:") || strings.HasPrefix(actionVal, "act:") {
@@ -1244,22 +1264,38 @@ func (p *Platform) onCardAction(event *callback.CardActionTriggerEvent) (*callba
 				},
 			}, nil
 		}
+		content, answerLabel := actionVal, ""
+		if form != nil {
+			if content, answerLabel = questionFormAnswer(form.question, event.Event.Action.FormValue); content == "" {
+				return &callback.CardActionTriggerResponse{Toast: &callback.Toast{
+					Type: "warning", Content: p.localize(core.MsgQuestionCardEmpty, "请先选择或填写内容 / Pick an option or type an answer first"),
+				}}, nil
+			}
+			p.questionForms.Delete(submitName)
+		}
 		rctx := replyContext{messageID: messageID, chatID: chatID, sessionKey: sessionKey}
 		p.dispatchCardActionMessage(chatID, &core.Message{
 			SessionKey: sessionKey,
 			Platform:   p.platformName,
 			UserID:     userID,
-			Content:    actionVal,
+			Content:    content,
 			ReplyCtx:   rctx,
 			// The callback response below replaces this card with the
 			// rendered answer, so the engine must not echo it as text.
 			CardAnswerRendered: true,
 		})
 
-		answerLabel, _ := event.Event.Action.Value["askq_label"].(string)
 		askqQuestion, _ := event.Event.Action.Value["askq_question"].(string)
-		if answerLabel == "" {
+		if form != nil {
+			askqQuestion = form.question.Question
+		} else if answerLabel, _ = event.Event.Action.Value["askq_label"].(string); answerLabel == "" {
 			answerLabel = actionVal
+		}
+		if schema, _ := event.Event.Action.Value["askq_schema"].(string); form != nil || schema == "2.0" {
+			title := "✅ " + p.localize(core.MsgAskQuestionAnswered, "已回答 / Answered")
+			return &callback.CardActionTriggerResponse{Card: &callback.Card{
+				Type: "raw", Data: renderAnsweredQuestion(title, askqQuestion, answerLabel),
+			}}, nil
 		}
 		cb := core.NewCard().Title("✅ "+answerLabel, "green")
 		if askqQuestion != "" {

@@ -196,6 +196,11 @@ const (
 	MsgThinking                  MsgKey = "thinking"
 	MsgFinalCardDone             MsgKey = "final_card_done"
 	MsgFinalCardNeedsYou         MsgKey = "final_card_needs_you"
+	MsgQuestionCardInput         MsgKey = "question_card_input"
+	MsgQuestionCardInputMulti    MsgKey = "question_card_input_multi"
+	MsgQuestionCardPlaceholder   MsgKey = "question_card_placeholder"
+	MsgQuestionCardSubmit        MsgKey = "question_card_submit"
+	MsgQuestionCardEmpty         MsgKey = "question_card_empty"
 	MsgTool                      MsgKey = "tool"
 	MsgToolResult                MsgKey = "tool_result"
 	MsgToolResultFmtStatus       MsgKey = "tool_result_fmt_status"
@@ -727,6 +732,41 @@ var messages = map[MsgKey]map[Language]string{
 		LangTraditionalChinese: "✅ 已完成",
 		LangJapanese:           "✅ 完了",
 		LangSpanish:            "✅ Completado",
+	},
+	MsgQuestionCardInput: {
+		LangEnglish:            "Or type your answer (tapping an option does not send this text)",
+		LangChinese:            "或者直接写回答（点选项不会带上这里的字）",
+		LangTraditionalChinese: "或者直接寫回答（點選項不會帶上這裡的字）",
+		LangJapanese:           "または回答を入力（選択肢を押してもこの文字は送られません）",
+		LangSpanish:            "O escribe tu respuesta (tocar una opción no envía este texto)",
+	},
+	MsgQuestionCardInputMulti: {
+		LangEnglish:            "Anything to add (optional)",
+		LangChinese:            "补充说明（可不填）",
+		LangTraditionalChinese: "補充說明（可不填）",
+		LangJapanese:           "補足（任意）",
+		LangSpanish:            "Algo que añadir (opcional)",
+	},
+	MsgQuestionCardPlaceholder: {
+		LangEnglish:            "Type here",
+		LangChinese:            "在这里输入",
+		LangTraditionalChinese: "在這裡輸入",
+		LangJapanese:           "ここに入力",
+		LangSpanish:            "Escribe aquí",
+	},
+	MsgQuestionCardSubmit: {
+		LangEnglish:            "Submit",
+		LangChinese:            "提交",
+		LangTraditionalChinese: "提交",
+		LangJapanese:           "送信",
+		LangSpanish:            "Enviar",
+	},
+	MsgQuestionCardEmpty: {
+		LangEnglish:            "Pick an option or type an answer first",
+		LangChinese:            "请先选择或填写内容",
+		LangTraditionalChinese: "請先選擇或填寫內容",
+		LangJapanese:           "先に選択または入力してください",
+		LangSpanish:            "Elige una opción o escribe una respuesta primero",
 	},
 	MsgFinalCardNeedsYou: {
 		LangEnglish:            "🙋 Needs your decision",
