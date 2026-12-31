@@ -7939,7 +7939,7 @@ func optimizeFeishuCardMarkdown(text string) string {
 }
 
 func prepareCardMarkdown(text string) string {
-	prepared := sanitizeMarkdownURLs(preprocessFeishuMarkdown(text))
+	prepared := spaceBoldMarkers(sanitizeMarkdownURLs(preprocessFeishuMarkdown(text)))
 	prepared = stripInvalidFeishuCardImages(prepared)
 	return optimizeFeishuCardMarkdown(prepared)
 }

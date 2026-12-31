@@ -72,6 +72,7 @@ type cardTableColumn struct {
 // native table. When the rows would exceed the component budget, the content
 // stays one markdown element with Markdown tables.
 func buildCardBodyElements(content string) []map[string]any {
+	content = spaceBoldMarkers(content)
 	plain := []map[string]any{{"tag": "markdown", "content": content}}
 	matches := findMarkdownTablesOutsideCodeBlocks(content)
 	if len(matches) == 0 {
