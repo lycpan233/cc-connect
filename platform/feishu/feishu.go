@@ -4066,8 +4066,7 @@ func (p *Platform) Reply(ctx context.Context, rctx any, content string) error {
 		return fmt.Errorf("%s: invalid reply context type %T", p.tag(), rctx)
 	}
 
-	content = p.resolveMentionsInContent(ctx, rc.chatID, content)
-	msgType, msgBody := buildReplyContent(content)
+	msgType, msgBody := p.prepareReplyContent(ctx, rc.chatID, content)
 
 	if !p.shouldUseThreadOrReplyAPI(rc) {
 		return p.sendNewMessageToChat(ctx, rc, msgType, msgBody)
@@ -4088,8 +4087,7 @@ func (p *Platform) Send(ctx context.Context, rctx any, content string) error {
 		return p.Reply(ctx, rctx, content)
 	}
 
-	content = p.resolveMentionsInContent(ctx, rc.chatID, content)
-	msgType, msgBody := buildReplyContent(content)
+	msgType, msgBody := p.prepareReplyContent(ctx, rc.chatID, content)
 	return p.sendNewMessageToChat(ctx, rc, msgType, msgBody)
 }
 
@@ -4319,6 +4317,31 @@ func detectMimeType(data []byte) string {
 		}
 	}
 	return "image/png"
+}
+
+// prepareReplyContent picks the message type for outgoing content. A card that
+// BuildRichCard already rendered is sent untouched: treating it as text would
+// show its JSON to the user, and resolving mentions in it could break the JSON.
+func (p *Platform) prepareReplyContent(ctx context.Context, chatID, content string) (msgType string, body string) {
+	if isRenderedCard(content) {
+		return larkim.MsgTypeInteractive, content
+	}
+	return buildReplyContent(p.resolveMentionsInContent(ctx, chatID, content))
+}
+
+// isRenderedCard is stricter than isCardJSON because Send also receives
+// arbitrary text, which may mention "schema" and "body" without being a card.
+func isRenderedCard(content string) bool {
+	if !isCardJSON(content) {
+		return false
+	}
+	var card struct {
+		Schema string `json:"schema"`
+		Body   struct {
+			Elements []json.RawMessage `json:"elements"`
+		} `json:"body"`
+	}
+	return json.Unmarshal([]byte(content), &card) == nil && card.Schema == "2.0" && len(card.Body.Elements) > 0
 }
 
 func buildReplyContent(content string) (msgType string, body string) {
