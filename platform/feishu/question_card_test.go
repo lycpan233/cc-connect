@@ -51,7 +51,7 @@ func TestRenderQuestionCard(t *testing.T) {
 		}
 	}
 	multi := render(true)
-	if strings.Count(multi, `"tag":"checker"`) != 2 || strings.Contains(multi, "interactive_container") || !strings.Contains(multi, `"tag":"input"`) {
+	if strings.Count(multi, `"checked":true`) != 1 || strings.Count(multi, `"tag":"checker"`) != 2 || strings.Contains(multi, "interactive_container") || !strings.Contains(multi, `"tag":"input"`) {
 		t.Errorf("multi-select must use checkboxes and an input: %s", multi)
 	}
 }
@@ -75,6 +75,7 @@ func TestQuestionCardSubmit(t *testing.T) {
 		shown   string
 	}{
 		{"text", false, map[string]any{"askq_text": " 发顺丰 "}, "发顺丰", "→ 发顺丰"},
+		{"empty picks recommended", false, map[string]any{"askq_text": " "}, "1", "→ 快递（推荐）"},
 		{"choices", true, map[string]any{"askq_option_2": true, "askq_option_1": true, "askq_text": ""}, "1,2", "→ 快递（推荐）, 自提"},
 		{"choices and text", true, map[string]any{"askq_option_2": true, "askq_option_1": false, "askq_text": "下午取"}, "自提\n下午取", `→ 自提\n下午取`},
 	} {
@@ -136,5 +137,14 @@ func TestQuestionCardOptionClickKeepsSchema(t *testing.T) {
 	}
 	if got := responseJSON(t, resp); !strings.Contains(got, `"schema":"2.0"`) || !strings.Contains(got, "→ 自提") {
 		t.Fatalf("answered card = %s", got)
+	}
+}
+
+func TestQuestionFormAnswer_NothingToDefaultTo(t *testing.T) {
+	plain := core.UserQuestion{Options: []core.UserQuestionOption{{Label: "A"}, {Label: "B"}}}
+	for name, q := range map[string]core.UserQuestion{"no recommendation": plain, "all unchecked": testQuestion(true)} {
+		if content, shown := questionFormAnswer(q, map[string]any{"askq_option_1": false}); content != "" || shown != "" {
+			t.Errorf("%s: got %q / %q, want nothing", name, content, shown)
+		}
 	}
 }

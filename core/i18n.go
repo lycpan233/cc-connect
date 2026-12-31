@@ -199,6 +199,7 @@ const (
 	MsgQuestionCardInput         MsgKey = "question_card_input"
 	MsgQuestionCardInputMulti    MsgKey = "question_card_input_multi"
 	MsgQuestionCardPlaceholder   MsgKey = "question_card_placeholder"
+	MsgQuestionCardUseDefault    MsgKey = "question_card_use_default"
 	MsgQuestionCardSubmit        MsgKey = "question_card_submit"
 	MsgQuestionCardEmpty         MsgKey = "question_card_empty"
 	MsgTool                      MsgKey = "tool"
@@ -753,6 +754,13 @@ var messages = map[MsgKey]map[Language]string{
 		LangTraditionalChinese: "在這裡輸入",
 		LangJapanese:           "ここに入力",
 		LangSpanish:            "Escribe aquí",
+	},
+	MsgQuestionCardUseDefault: {
+		LangEnglish:            "Leave empty and submit to pick the recommended option",
+		LangChinese:            "不填直接提交，就选推荐项",
+		LangTraditionalChinese: "不填直接提交，就選推薦項",
+		LangJapanese:           "空欄のまま送信すると、おすすめを選びます",
+		LangSpanish:            "Déjalo vacío y envía para elegir la opción recomendada",
 	},
 	MsgQuestionCardSubmit: {
 		LangEnglish:            "Submit",

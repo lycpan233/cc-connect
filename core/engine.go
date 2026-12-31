@@ -6255,6 +6255,12 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 			toolCount++
 			if hasRichCard {
 				if len(partialText) > finalTextStart {
+					// What the agent says before its first tool call is its plan.
+					// Deliver it right away: nothing else shows until the end.
+					if plan := strings.TrimSpace(partialText); finalCardOnly && finalTextStart == 0 && finalNoteSent == 0 && plan != "" {
+						sendWorkspace(p, replyCtx, plan)
+						finalNoteSent = len(partialText)
+					}
 					finalNoteStart, finalTextStart = finalTextStart, len(partialText)
 				}
 				// When tool messages are suppressed, skip card updates on tool events.
@@ -7097,7 +7103,11 @@ func (e *Engine) processInteractiveEvents(state *interactiveState, session *Sess
 				if finalCardOnly {
 					cardTitle = e.i18n.T(MsgFinalCardDone)
 					// Drop the running commentary between tool calls. Keep it when
-					// nothing follows the last call: it is all there is to show.
+					// nothing follows the last call: it is all there is to show,
+					// except for what was already delivered.
+					if rest, ok := strings.CutPrefix(fullResponse, partialText[:finalNoteSent]); ok && strings.TrimSpace(rest) != "" {
+						cardResponse = strings.TrimSpace(rest)
+					}
 					if tail, ok := strings.CutPrefix(fullResponse, partialText[:finalTextStart]); ok && strings.TrimSpace(tail) != "" {
 						cardResponse = strings.TrimSpace(tail)
 					}

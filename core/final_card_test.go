@@ -54,15 +54,17 @@ func TestFinalCardMode_SendsOnlyTheConclusion(t *testing.T) {
 		s.events <- Event{Type: EventText, Content: "Let me look. "}
 		s.events <- Event{Type: EventToolUse, ToolName: "Bash", ToolInput: "ls"}
 		s.events <- Event{Type: EventToolResult, ToolName: "Bash", ToolResult: "ok"}
+		s.events <- Event{Type: EventText, Content: "One more check. "}
+		s.events <- Event{Type: EventToolUse, ToolName: "Bash", ToolInput: "pwd"}
 		s.events <- Event{Type: EventText, Content: "Nine folders."}
 		s.events <- Event{Type: EventResult, Content: "Nine folders.", Done: true}
 	})
 	sent := p.getSent()
-	if len(sent) != 1 || !strings.Contains(sent[0], `title="✅ 已完成" steps=0 body="Nine folders."`) {
-		t.Fatalf("want one card with only the conclusion, got %q", sent)
+	if len(sent) != 2 || sent[0] != "Let me look." || !strings.Contains(sent[1], `title="✅ 已完成" steps=0 body="Nine folders."`) {
+		t.Fatalf("want the plan, then one card with only the conclusion, got %q", sent)
 	}
 	history := session.GetHistory(0)
-	if len(history) == 0 || history[len(history)-1].Content != "Let me look. Nine folders." {
+	if len(history) == 0 || history[len(history)-1].Content != "Let me look. One more check. Nine folders." {
 		t.Fatalf("history must keep the whole turn: %#v", history)
 	}
 }
@@ -73,13 +75,15 @@ func TestFinalCardMode_KeepsTextWhenNothingFollowsLastTool(t *testing.T) {
 		s.events <- Event{Type: EventToolUse, ToolName: "Bash", ToolInput: "rm tmp"}
 		s.events <- Event{Type: EventResult, Content: "", Done: true}
 	})
-	if sent := p.getSent(); len(sent) != 1 || !strings.Contains(sent[0], `body="Report is ready."`) {
+	if sent := p.getSent(); len(sent) != 2 || !strings.Contains(sent[1], `body="Report is ready."`) {
 		t.Fatalf("conclusion before the last tool was lost: %q", sent)
 	}
 }
 
 func TestFinalCardMode_ExplainsPermissionPromptOnce(t *testing.T) {
 	p, _ := runFinalCardTurn(t, func(s *controllableAgentSession, state *interactiveState) {
+		s.events <- Event{Type: EventText, Content: "Cleaning up, about a minute."}
+		s.events <- Event{Type: EventToolUse, ToolName: "Bash", ToolInput: "ls"}
 		s.events <- Event{Type: EventText, Content: "I need to delete the old build."}
 		s.events <- Event{Type: EventToolUse, ToolName: "Bash", ToolInput: "rm -r build"}
 		for _, id := range []string{"r1", "r2"} {

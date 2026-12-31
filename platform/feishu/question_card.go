@@ -61,11 +61,6 @@ func (p *interactivePlatform) SendQuestionCard(ctx context.Context, rctx any, ca
 	return err
 }
 
-func isRecommendedOption(label string) bool {
-	l := strings.ToLower(label)
-	return strings.Contains(l, "recommended") || strings.Contains(l, "推荐") || strings.Contains(l, "推薦")
-}
-
 var larkMDEscaper = strings.NewReplacer(
 	"&", "&amp;", "<", "&lt;", ">", "&gt;", "*", "&#42;", "_", "&#95;",
 	"~", "&#126;", "`", "&#96;", "[", "&#91;", "]", "&#93;", "\r\n", " ", "\n", " ",
@@ -94,13 +89,13 @@ func renderQuestionCard(card core.QuestionCard, sessionKey, submitName string) m
 				text += "  <font color='grey'>" + escapeLarkMD(opt.Description) + "</font>"
 			}
 			form = append(form, map[string]any{
-				"tag": "checker", "name": questionOptionPrefix + strconv.Itoa(i+1), "checked": false,
+				"tag": "checker", "name": questionOptionPrefix + strconv.Itoa(i+1), "checked": opt.IsRecommended(),
 				"text": map[string]any{"tag": "lark_md", "content": text},
 			})
 			continue
 		}
 		border := "grey"
-		if isRecommendedOption(opt.Label) {
+		if opt.IsRecommended() {
 			border = "blue"
 		}
 		content := []map[string]any{{"tag": "div", "text": plainText(opt.Label)}}
@@ -158,8 +153,10 @@ func questionCardV2(title, color string, elements []map[string]any) map[string]a
 }
 
 // questionFormAnswer turns a submitted form into the message for the engine
-// and the wording shown on the answered card. Both are empty when the user
-// submitted nothing.
+// and the wording shown on the answered card. Submitting a single choice
+// without typing picks the recommended option; recommended checkboxes start
+// checked, so there an empty form is a deliberate one. Both results are empty
+// when there is nothing to answer with.
 func questionFormAnswer(q core.UserQuestion, values map[string]any) (content, shown string) {
 	text, _ := values[questionInputName].(string)
 	text = strings.TrimSpace(text)
@@ -168,6 +165,11 @@ func questionFormAnswer(q core.UserQuestion, values map[string]any) (content, sh
 		n, err := strconv.Atoi(strings.TrimPrefix(name, questionOptionPrefix))
 		if checked, _ := v.(bool); err == nil && checked && strings.HasPrefix(name, questionOptionPrefix) && n >= 1 && n <= len(q.Options) {
 			picked = append(picked, n)
+		}
+	}
+	if len(picked) == 0 && text == "" && !q.MultiSelect {
+		if n := q.RecommendedOption(); n > 0 {
+			picked = []int{n}
 		}
 	}
 	if len(picked) == 0 {

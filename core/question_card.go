@@ -30,6 +30,23 @@ type QuestionCardSender interface {
 // IsCustomAnswer reports whether the option only stands for "type your own".
 func (o UserQuestionOption) IsCustomAnswer() bool { return isCustomAnswerOption(o) }
 
+// IsRecommended reports whether the agent marked the option as its suggestion.
+func (o UserQuestionOption) IsRecommended() bool {
+	label := strings.ToLower(o.Label)
+	return strings.Contains(label, "recommended") || strings.Contains(label, "推荐") || strings.Contains(label, "推薦")
+}
+
+// RecommendedOption returns the 1-based number of the first recommended
+// option, or 0 when there is none.
+func (q UserQuestion) RecommendedOption() int {
+	for i, o := range q.Options {
+		if o.IsRecommended() && !o.IsCustomAnswer() {
+			return i + 1
+		}
+	}
+	return 0
+}
+
 // sendQuestionCard reports whether the question was delivered as a
 // QuestionCard. On false the caller falls back to the regular prompt.
 func (e *Engine) sendQuestionCard(p Platform, replyCtx any, questions []UserQuestion, qIdx int, note string) bool {
@@ -52,6 +69,10 @@ func (e *Engine) sendQuestionCard(p Platform, replyCtx any, questions []UserQues
 	if q.MultiSelect {
 		label = MsgQuestionCardInputMulti
 	}
+	placeholder := MsgQuestionCardPlaceholder
+	if !q.MultiSelect && q.RecommendedOption() > 0 {
+		placeholder = MsgQuestionCardUseDefault
+	}
 	if err := e.waitOutgoing(p); err != nil {
 		slog.Warn("question card: outgoing wait cancelled", "platform", p.Name(), "error", err)
 		return false
@@ -59,7 +80,7 @@ func (e *Engine) sendQuestionCard(p Platform, replyCtx any, questions []UserQues
 	err := sender.SendQuestionCard(e.ctx, replyCtx, QuestionCard{
 		Title: title, Note: note, Question: q, Index: qIdx,
 		InputLabel:       e.i18n.T(label),
-		InputPlaceholder: e.i18n.T(MsgQuestionCardPlaceholder),
+		InputPlaceholder: e.i18n.T(placeholder),
 		SubmitText:       e.i18n.T(MsgQuestionCardSubmit),
 	})
 	if err != nil {
